@@ -78,7 +78,8 @@ public class OsmPeakService(PMTilesReaderProvider readerProvider, TileMemoryCach
         logger.LogDebug("Peaks: {Count} tiles, every named summit within {Radius:F0} m", tiles.Count, DetailedRadius * scale);
 
         var peaks = new ConcurrentBag<OsmPeak>();
-        Parallel.ForEach(tiles, new ParallelOptions { CancellationToken = cancellationToken, MaxDegreeOfParallelism = 4 }, key =>
+        // local file reads and vector tile decoding: CPU work, every core
+        Parallel.ForEach(tiles, new ParallelOptions { CancellationToken = cancellationToken, MaxDegreeOfParallelism = Environment.ProcessorCount }, key =>
         {
             foreach (var peak in GetTilePeaks(reader, key))
                 peaks.Add(peak);
