@@ -401,6 +401,31 @@ public class PMTilesTests
         return ms.ToArray();
     }
 
+    [Fact]
+    public void Peaks_NamedSummitsInsideTheTile()
+    {
+        static List<uint> Pt(int x, int y) => [(1 & 7) | (1 << 3), ZigZag(x), ZigZag(y)];
+        byte[] tile = Mvt(Layer("pois",
+            Feature(1, Pt(1024, 2048), ("kind", "peak"), ("name", "Pic A"), ("elevation", 3000.5)),
+            Feature(1, Pt(2048, 1024), ("kind", "volcano"), ("name", "Volcan"), ("ele", "1234 m")),
+            Feature(1, Pt(100, 100), ("kind", "peak")),                                   // unnamed
+            Feature(1, Pt(200, 200), ("kind", "restaurant"), ("name", "Chez Pic")),       // not a summit
+            Feature(1, Pt(-50, 100), ("kind", "peak"), ("name", "Neighbour"))),           // tile buffer: in the next tile
+            Layer("roads", Feature(2, Line((0, 0), (4096, 4096)), ("kind", "peak"), ("name", "Not a point"))));
+
+        var key = new DEM.Net.Core.Panorama.TileKey(13, 4250, 2920);
+        var peaks = OsmPeakService.ReadTilePeaks(Osm.PMTiles.PMTilesReader.Decompress(Gzip(tile), PMTilesCompression.Gzip), key);
+
+        Assert.Equal(["Pic A", "Volcan"], peaks.Select(p => p.Name).OrderBy(n => n));
+        var a = peaks.Single(p => p.Name == "Pic A");
+        Assert.Equal(3000.5f, a.Elevation);
+        Assert.Equal("peak", a.Kind);
+        // (1024, 2048) of 4096: a quarter across, half way down the tile
+        Assert.Equal((4250 + 0.25) / 8192 * 360 - 180, a.Longitude, 9);
+        Assert.Equal(1234f, peaks.Single(p => p.Name == "Volcan").Elevation);
+        Assert.Empty(OsmPeakService.ReadTilePeaks(null, key));
+    }
+
     // --- Minimal MVT encoder ---
 
     private sealed class TestFeature
