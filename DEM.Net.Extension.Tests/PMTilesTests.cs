@@ -426,6 +426,47 @@ public class PMTilesTests
         Assert.Empty(OsmPeakService.ReadTilePeaks(null, key));
     }
 
+    [Fact]
+    public void Places_CitiesAndTownsInsideTheTile()
+    {
+        static List<uint> Pt(int x, int y) => [(1 & 7) | (1 << 3), ZigZag(x), ZigZag(y)];
+        byte[] tile = Mvt(Layer("places",
+            Feature(1, Pt(1024, 2048), ("kind", "locality"), ("kind_detail", "city"), ("name", "Grande Ville"), ("population", 150_000L)),
+            Feature(1, Pt(2048, 1024), ("kind", "locality"), ("kind_detail", "town"), ("name", "Bourg"), ("population", "8642")),
+            Feature(1, Pt(300, 300), ("kind", "locality"), ("kind_detail", "town"), ("name", "Sans Population")),
+            Feature(1, Pt(100, 100), ("kind", "locality"), ("kind_detail", "village"), ("name", "Hameau")),      // not a town
+            Feature(1, Pt(150, 150), ("kind", "neighbourhood"), ("kind_detail", "suburb"), ("name", "Quartier")),
+            Feature(1, Pt(200, 200), ("kind", "locality"), ("kind_detail", "city")),                            // unnamed
+            Feature(1, Pt(-50, 100), ("kind", "locality"), ("kind_detail", "city"), ("name", "Voisine"))),      // tile buffer
+            Layer("pois", Feature(1, Pt(500, 500), ("kind", "locality"), ("kind_detail", "city"), ("name", "Not a place layer"))));
+
+        var key = new DEM.Net.Core.Panorama.TileKey(10, 531, 365);
+        var places = OsmPlaceService.ReadTilePlaces(Osm.PMTiles.PMTilesReader.Decompress(Gzip(tile), PMTilesCompression.Gzip), key);
+
+        Assert.Equal(["Bourg", "Grande Ville", "Sans Population"], places.Select(p => p.Name).OrderBy(n => n));
+        var city = places.Single(p => p.Name == "Grande Ville");
+        Assert.Equal("city", city.Kind);
+        Assert.Equal(150_000, city.Population);
+        Assert.Equal((531 + 0.25) / 1024 * 360 - 180, city.Longitude, 9);
+        Assert.Equal("town", places.Single(p => p.Name == "Bourg").Kind);
+        Assert.Equal(8642, places.Single(p => p.Name == "Bourg").Population);
+        Assert.Null(places.Single(p => p.Name == "Sans Population").Population);
+        Assert.Empty(OsmPlaceService.ReadTilePlaces(null, key));
+    }
+
+    [Fact]
+    public void Places_SamePlaceFromSeveralZoomsIsKeptOnce()
+    {
+        var detailed = new OsmPlace("Bourg", 45.9200, 6.8700, "town", 8642);
+        var coarse = new OsmPlace("Bourg", 45.9230, 6.8650, "town", 8642);      // 500 m away: the same town, from zoom 8
+        var namesake = new OsmPlace("Bourg", 46.2000, 6.1000, "town", 2000);    // far away: another town
+        var places = OsmPlaceService.Distinct([(coarse, 8), (namesake, 9), (detailed, 10)]);
+
+        Assert.Equal(2, places.Count);
+        Assert.Contains(detailed, places);
+        Assert.Contains(namesake, places);
+    }
+
     // --- Minimal MVT encoder ---
 
     private sealed class TestFeature
@@ -482,6 +523,7 @@ public class PMTilesTests
                 {
                     case string s: WriteString(value, 1, s); break;
                     case double d: WriteKey(value, 3, 1); value.Write(BitConverter.GetBytes(d)); break;
+                    case long l: WriteKey(value, 4, 0); WriteVarint(value, (ulong)l); break;
                     case bool b: WriteKey(value, 7, 0); WriteVarint(value, b ? 1UL : 0UL); break;
                     default: throw new NotSupportedException(v.GetType().Name);
                 }

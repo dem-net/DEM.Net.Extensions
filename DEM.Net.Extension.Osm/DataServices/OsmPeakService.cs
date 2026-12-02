@@ -92,7 +92,7 @@ public class OsmPeakService(PMTilesReaderProvider readerProvider, TileMemoryCach
     }
 
     /// <summary>Tiles of consecutive distance bands, one zoom each, up to <paramref name="maxDistance"/>.</summary>
-    private static HashSet<TileKey> Tiles(PanoramaRequest view, List<(int zoom, double end)> bands, double maxDistance)
+    internal static HashSet<TileKey> Tiles(PanoramaRequest view, List<(int zoom, double end)> bands, double maxDistance)
     {
         var distances = new List<double>();
         var zooms = new List<int>();

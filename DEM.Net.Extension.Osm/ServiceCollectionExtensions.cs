@@ -19,6 +19,7 @@ public static class ServiceCollectionExtension
             .AddSingleton<RoofPriorProvider>()
             .AddTransient<PMTilesDataService>()
             .AddSingleton<OsmPeakService>()
+            .AddSingleton<OsmPlaceService>()
             .AddSingleton<Func<PMTilesDataService>>(x => () => x.GetService<PMTilesDataService>()!)
 
             .AddTransient<DefaultOsmProcessor>();
