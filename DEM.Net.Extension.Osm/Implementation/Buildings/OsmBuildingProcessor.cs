@@ -56,14 +56,7 @@ public class OsmBuildingProcessor(GeoTransformPipeline? transformPipeline, bool 
         //// georeference
 
         List<BuildingModel> models = DropOutlinesWithParts([.. modelsEnum]);
-        foreach (var m in models) // longitude and latitude, for the roof prior
-        {
-            var ring = m.ExteriorRing;
-            int n = Math.Max(1, ring.Count - 1);
-            double lon = 0, lat = 0;
-            for (int i = 0; i < n; i++) { lon += ring[i].Longitude; lat += ring[i].Latitude; }
-            m.Centre = (lon / n, lat / n);
-        }
+        SetCentres(models);
         using (TimeSpanBlock timeSpanBlock = new TimeSpanBlock("Elevations+Reprojection", _logger, LogLevel.Debug))
         {
             // Select all points (outer ring) + (inner rings)
@@ -105,6 +98,35 @@ public class OsmBuildingProcessor(GeoTransformPipeline? transformPipeline, bool 
 
     }
 
+
+    /// <summary>Footprint centres, longitude and latitude, for the roof prior (before the transform).</summary>
+    private static void SetCentres(IEnumerable<BuildingModel> models)
+    {
+        foreach (var m in models)
+        {
+            var ring = m.ExteriorRing;
+            int n = Math.Max(1, ring.Count - 1);
+            double lon = 0, lat = 0;
+            for (int i = 0; i < n; i++) { lon += ring[i].Longitude; lat += ring[i].Latitude; }
+            m.Centre = (lon / n, lat / n);
+        }
+    }
+
+    /// <summary>
+    /// Buildings without terrain (a panorama seats them on its own): outlines with parts dropped, every point at
+    /// elevation 0 and transformed. The triangulated heights are then measured from each building's ground.
+    /// </summary>
+    internal List<BuildingModel> PrepareWithoutTerrain(IEnumerable<BuildingModel> modelsEnum)
+    {
+        List<BuildingModel> models = DropOutlinesWithParts([.. modelsEnum]);
+        SetCentres(models);
+        foreach (var building in models)
+        {
+            building.ExteriorRing = [.. Transform.TransformPoints(building.ExteriorRing.Select(p => p with { Elevation = 0 }))];
+            building.InteriorRings = [.. building.InteriorRings.Select(r => (List<GeoPoint>)[.. Transform.TransformPoints(r.Select(p => p with { Elevation = 0 }))])];
+        }
+        return models;
+    }
 
     public TriangulationNormals Triangulate(IEnumerable<BuildingModel> buildingModels)
     {

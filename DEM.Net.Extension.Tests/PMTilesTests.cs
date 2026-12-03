@@ -217,6 +217,44 @@ public class PMTilesTests
     }
 
     [Fact]
+    public void PanoramaBuildings_FromTheBuildingsArchive()
+    {
+        string basemap = WriteTestArchive(useLeafDirectory: false);
+        string overture = WriteOvertureArchive();
+        try
+        {
+            var options = Options.Create(new OsmElevationOptions
+            {
+                DataServiceType = OsmDataServiceType.PMTiles,
+                PMTilesFilePath = basemap,
+                BuildingsPMTilesFilePath = overture,
+            });
+            var service = new OsmPanoramaBuildingService(new SingleServiceFactory(CreateService(basemap, buildingsPath: overture)), new MeshService(),
+                options, NullLogger<OsmPanoramaBuildingService>.Instance);
+            Assert.True(service.IsAvailable);
+            Assert.True(service.FromOverture);
+
+            // from the seam between the two tiles, all around
+            var buildings = service.GetBuildings(TileLat(TY + 0.5), TileLon(TX + 1), 0, 360, 2000);
+
+            // chalet, part and the seam building; not the underground one
+            Assert.Equal(3, buildings.Count);
+            var chalet = Assert.Single(buildings, b => b.Colors != null);
+            Assert.Equal(15.5, chalet.Heights.Max(), 3); // a mapped height includes the gabled roof
+            Assert.Contains(0x525F65u, chalet.Colors!);
+            var part = Assert.Single(buildings, b => b.Heights.Max() > 29);
+            Assert.Equal(6, part.Heights.Min(), 3); // min_floor 2: from 6 m up
+            Assert.Single(buildings, b => Math.Abs(b.Heights.Max() - 12.5) < 0.01);
+        }
+        finally { File.Delete(basemap); File.Delete(overture); }
+    }
+
+    private sealed class SingleServiceFactory(IOsmDataService service) : IOsmDataServiceFactory
+    {
+        public IOsmDataService Create(OsmDataServiceType dataService) => service;
+    }
+
+    [Fact]
     public void Overture_BuildingsComeFromTheBuildingsArchiveWithTheirTags()
     {
         string basemap = WriteTestArchive(useLeafDirectory: false);

@@ -20,6 +20,7 @@ public static class ServiceCollectionExtension
             .AddTransient<PMTilesDataService>()
             .AddSingleton<OsmPeakService>()
             .AddSingleton<OsmPlaceService>()
+            .AddSingleton<OsmPanoramaBuildingService>()
             .AddSingleton<Func<PMTilesDataService>>(x => () => x.GetService<PMTilesDataService>()!)
 
             .AddTransient<DefaultOsmProcessor>();
